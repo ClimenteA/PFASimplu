@@ -1,4 +1,4 @@
-.PHONY: dev dev-e2e dev-superuser test-e2e migrate-all purge-migration-dirs purge-db build-local start-local restart-local stop-local logs-local build start restart stop logs format lint ruff check dist
+.PHONY: dev dev-e2e dev-superuser test-e2e migrate-all purge-migration-dirs purge-db build-local start-local restart-local stop-local logs-local pull start restart stop logs format lint ruff check dist
 
 # Sursele aplicatiei sunt in src/. Comenzile de mai jos ruleaza din radacina
 # repo-ului, deci folosim calea explicita catre src/manage.py si PYTHONPATH=src
@@ -51,15 +51,17 @@ logs-local:
 	docker compose -f docker-compose-local.yaml logs -f --tail=100
 
 # Docker prod (aplicatie + Caddy, pe VPS; necesita .env.prod).
-# Aceeasi logica: codul e montat live, asa ca dupa un `git pull` e suficient
-# `restart`; `build` ramane pentru schimbari de dependinte/Dockerfile.
-build:
-	docker compose -f docker-compose.yaml build
+# Imaginea vine gata construita din ghcr.io (vezi docker-compose.yaml), deci nu
+# se construieste nimic local: `pull` descarca imaginea cu tag-ul din compose,
+# iar `start`/`restart` recreeaza containele pe ea. Pentru o versiune noua,
+# schimbi tag-ul din `image:` in docker-compose.yaml, apoi `make start`.
+pull:
+	docker compose -f docker-compose.yaml pull
 
-start:
+start: pull
 	docker compose -f docker-compose.yaml up -d
 
-restart:
+restart: pull
 	docker compose -f docker-compose.yaml up -d --force-recreate
 
 stop:

@@ -169,14 +169,27 @@ cp .env.prod.example .env.prod
 # editeaza .env.prod: PFASIMPLU_SECRET_KEY (aleator, lung),
 # PFASIMPLU_ALLOWED_HOSTS si PFASIMPLU_CSRF_TRUSTED_ORIGINS cu domeniul tau
 
-# aplicatia + proxy-ul TLS (Caddy); pune domeniul tau in Caddyfile
-docker compose -f docker-compose.yaml up -d --build   # sau: make start
+# imaginea gata construita (ghcr.io) + proxy-ul TLS (Caddy)
+docker compose -f docker-compose.yaml pull
+docker compose -f docker-compose.yaml up -d   # sau: make start
 ```
 
+- Imaginea nu se construieste local: `docker-compose.yaml` trage imaginea
+  publica din GitHub Container Registry, cu tag-ul fixat la `image:` (acelasi
+  tag ca release-ul, ex. `v3.0.5`). Un repo public **nu** face automat publica
+  si imaginea: pachetul din GHCR e privat la prima publicare (mosteneste
+  permisiunile repo-ului, nu vizibilitatea). Se face public o singura data,
+  manual: GitHub → Packages → `pfasimplu` → Package settings → Danger Zone →
+  Change visibility → Public (ireversibil). Dupa asta `pull` merge anonim; daca
+  totusi raspunde `unauthorized`, pachetul e inca privat.
 - Baza de date SQLite si fisierele urcate raman pe gazda, in `appdata/db/`
   si `appdata/files/` (folderul `appdata/` e montat la `/data` in ambele
   compose-uri) - e singurul folder de care ai nevoie pentru backup.
-  Nu e inclus in imagine sau in git.
+  Nu e inclus in imagine sau in git. Implicit se foloseste `appdata/` din
+  directorul `docker-compose.yaml`; ca sa il muti in alta parte (alta
+  partitie, disc separat), seteaza `PFASIMPLU_APPDATA_DIR=/srv/pfasimplu/appdata`
+  in shell sau intr-un fisier `.env` langa `docker-compose.yaml` (nu in
+  `.env.prod`); vezi instructiunile din capul fisierului.
 - La pornire containerul aplica migrarile si colectorul de fisiere statice automat.
 - Optional: seteaza `DJANGO_SUPERUSER_EMAIL` / `DJANGO_SUPERUSER_PASSWORD` in
   `.env.prod` pentru a crea un cont de admin (`/admin/`) la prima pornire.
@@ -489,18 +502,9 @@ Versiunea pe care o rulezi apare in subsolul paginii `Setari` (ex. `PFASimplu V3
 
 **Actualizare executabil standalone:** descarca arhiva `.zip` pentru sistemul tau de operare, dezarhiveaza-o si ruleaza executabilul nou. Executabilul vechi poate fi sters: baza de date, documentele si celelalte date raman in directorul de date al sistemului (`%LOCALAPPDATA%\PFASimplu`, `~/Library/Application Support/PFASimplu` sau `~/.local/share/pfasimplu`), deci nu sunt afectate. Ca masura de precautie, inainte de upgrade copiaza acest director (backup) si fa un export al datelor din `Setari` → `Exporta datele din aplicatie`. Arhiva este descarcata prin HTTPS, dar binarul nu este semnat (vezi sectiunea de distributie standalone). Pentru Docker sau rulare din sursa folosesti procedura de mai jos.
 
-**Actualizare locala (Docker / sursa):** fa `git pull`, reconstruieste imaginea si reporneste containerele. Baza de date si fisierele raman pe loc: sunt in `appdata/db/` si `appdata/files/` pe disc, nu in imagine.
+**Actualizare locala (Docker / sursa):** pe local fa `git pull` si reconstruieste imaginea (`docker compose -f docker-compose-local.yaml up -d --build`). Baza de date si fisierele raman pe loc: sunt in `appdata/db/` si `appdata/files/` pe disc, nu in imagine.
 
-```bash
-git pull
-docker compose -f docker-compose-local.yaml up -d --build
-```
-
-Daca update-ul schimba doar codul (fara `pyproject.toml`/`uv.lock`), rebuild-ul
-nu e necesar: sursa e montata live, deci ajunge `make restart-local` (local)
-sau `make restart` (VPS).
-
-Pe VPS, folosesti `docker-compose.yaml`. Pentru siguranta, inainte de actualizare poti face un export pe an din `Setari` → `Exporta datele din aplicatie` (sau copiaza direct folderul `appdata/`).
+Pe VPS folosesti imaginea publicata: schimbi tag-ul din `image:` in `docker-compose.yaml` cu versiunea noua si rulezi `make start` (echivalent: `docker compose -f docker-compose.yaml pull` + `up -d`). Nu se construieste nimic local, iar `appdata/` ramane neatins. Pentru siguranta, inainte de actualizare poti face un export pe an din `Setari` → `Exporta datele din aplicatie` (sau copiaza direct folderul `appdata/`).
 
 
 ## Debug si testare (dezvoltatori)
@@ -513,15 +517,21 @@ make restart-local      # dupa editari de cod: reincarca sursa, fara rebuild
 make logs-local         # logurile aplicatiei
 make stop-local
 
-make start              # varianta cu Caddy (necesita .env.prod)
-make restart            # echivalentul lui restart-local pentru VPS
+make pull               # varianta VPS: descarca imaginea ghcr.io (necesita .env.prod)
+make start              # pull + up -d (aplicatie + Caddy)
+make restart            # pull + up -d --force-recreate
 ```
 
-Codul sursa e montat live in containere (`./src` la `/app/src`), deci dupa
-modificari de cod e suficient `make restart-local` (respectiv `make restart` pe
-VPS); waitress nu are auto-reload, asa ca containerul trebuie recreat.
-`make build-local` / `make build` raman necesare doar cand se schimba
-dependintele (`pyproject.toml`, `uv.lock`) sau `Dockerfile`-ul.
+In varianta locala codul sursa e montat live in container (`./src` la `/app/src`),
+deci dupa modificari de cod e suficient `make restart-local`; waitress nu are
+auto-reload, asa ca containerul trebuie recreat. `make build-local` ramane
+necesar doar cand se schimba dependintele (`pyproject.toml`, `uv.lock`) sau
+`Dockerfile`-ul.
+
+Varianta de VPS (`docker-compose.yaml`) nu construieste nimic local: trage
+imaginea publica din GitHub Container Registry cu tag-ul din `image:`. Imaginea
+e publicata de `.github/workflows/release.yml` la fiecare release, cu acelasi
+tag ca release-ul; pentru o versiune noua actualizezi tag-ul din compose.
 
 Aplicatia ruleaza in container cu `PFASIMPLU_DEBUG=0`. Pe HTTP (localhost)
 cookie-urile `Secure` sunt dezactivate prin `PFASIMPLU_SECURE_COOKIES=0`,
