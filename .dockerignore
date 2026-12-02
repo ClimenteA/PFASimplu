@@ -2,8 +2,11 @@
 # (radacina repo-ului), deci acest fisier ramane aici, nu in server/.
 .venv
 .git
+.github
 .vscode
+.agents
 .pytest_cache
+.ruff_cache
 __pycache__
 *.pyc
 appdata
@@ -11,13 +14,17 @@ staticfiles
 data
 build
 dist
-src/tests/.runtime
+dist-build
+scripts
+src/tests
+src/staticfiles
+src/__pycache__
 test-results
 .env
-.env.prod
+.env.*
 *.db
 readmepics
 stocare
 Untitled.ipynb
 wdump.md
-dist-build
+GHID_PFA_SISTEM_REAL.md
