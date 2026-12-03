@@ -22,6 +22,17 @@ IF "%1"=="dev" (
     docker compose -f docker-compose-local.yaml down
 ) ELSE IF "%1"=="logs-local" (
     docker compose -f docker-compose-local.yaml logs -f --tail=100
+) ELSE IF "%1"=="start" (
+    REM Aplicatie + Caddy: VPS (domeniu din .env.prod) sau local (https://pfasimplu.localhost).
+    docker compose -f docker-compose.yaml up -d
+) ELSE IF "%1"=="stop" (
+    docker compose -f docker-compose.yaml down
+) ELSE IF "%1"=="logs" (
+    docker compose -f docker-compose.yaml logs -f --tail=100
+) ELSE IF "%1"=="trust-caddy" (
+    REM HTTPS local: exporta CA-ul local Caddy (vezi README).
+    docker compose -f docker-compose.yaml exec -T external-caddy-proxy cat /data/caddy/pki/authorities/local/root.crt > caddy-root.crt
+    echo caddy-root.crt scris. Instaleaza-l in trust store (vezi README).
 ) ELSE IF "%1"=="migrate-all" (
     python src\manage.py makemigrations utils
     python src\manage.py makemigrations
@@ -47,5 +58,5 @@ IF "%1"=="dev" (
     call %0 purge-migration-dirs
     del appdata\db\stocare.db
 ) ELSE (
-    echo Invalid command. Available commands: dev, dev-superuser, start-local, restart-local, stop-local, logs-local, migrate-all, purge-migration-dirs, purge-db
+    echo Invalid command. Available commands: dev, dev-superuser, start, stop, logs, trust-caddy, start-local, restart-local, stop-local, logs-local, migrate-all, purge-migration-dirs, purge-db
 )

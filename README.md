@@ -14,6 +14,7 @@ Aplicatie pentru simplificarea gestiunii contabilitatii facuta in partida simpla
 - [Instalare pt. developeri](#instalare-pt-developeri)
   - [Distributia standalone (build)](#distributia-standalone-build)
 - [Instalare pe VPS (Docker + Caddy)](#instalare-pe-vps-docker--caddy)
+  - [Varianta locala cu Caddy (pfasimplu.localhost)](#varianta-locala-cu-caddy-pfasimplulocalhost)
 - [Ghid de utilizare: de la instalare la rutina zilnica](#ghid-de-utilizare-de-la-instalare-la-rutina-zilnica)
 - [Setari](#setari)
 - [Facturi](#facturi)
@@ -108,7 +109,7 @@ zilnica, [aplicatia desktop din Releases](#instalare-aplicatia-desktop-din-relea
 e metoda principala; Docker si `uv run` sunt pentru dezvoltare si self-hosting
 (vezi si [Rulare cu uv run](#rulare-cu-uv-run-dezvoltare)).
 
-- clone repo si `make start-local` pentru aplicatia in Docker la `http://localhost:8990`;
+- clone repo si `make start` pentru aplicatia in Docker + Caddy la `https://pfasimplu.localhost` (sau `make start-local` pentru `http://localhost:8990`, fara Caddy);
 - [instaleaza uv](https://docs.astral.sh/uv/getting-started/installation/) si `uv sync`, apoi `make dev` pentru serverul de dezvoltare cu auto-reload;
 - `make test-e2e` - ruleaza testele end-to-end (vezi [Debug si testare](#debug-si-testare-dezvoltatori));
 - `make migrate-all` / `make purge-db` / `make purge-migration-dirs` - utilitare pentru migrari;
@@ -116,7 +117,7 @@ e metoda principala; Docker si `uv run` sunt pentru dezvoltare si self-hosting
 
 Pe Windows, echivalentul comenzilor make e `.\makefile.bat X` (ex: `start-local`, `stop-local`, `logs-local`, `migrate-all`). Pentru teste: activeaza venvul cu `& D:/PFASimplu/.venv/Scripts/Activate.ps1` (daca PowerShell blocheaza, `Set-ExecutionPolicy Unrestricted -Scope Process`).
 
-Datele stau pe gazda in `appdata/db/` si `appdata/files/` (mount-uri in `docker-compose-local.yaml`) si nu se urca in git. Configurarea locala e in `.env` (ignorat de git, cu valori mock in `.env.example`); .env.prod e doar pentru VPS.
+Datele stau pe gazda in `appdata/db/` si `appdata/files/` (mount-uri in `docker-compose-local.yaml`) si nu se urca in git. Configurarea locala e in `.env` (ignorat de git, cu valori mock in `.env.example`); `.env.prod` e pentru VPS (si optional daca rulezi `docker-compose.yaml` local).
 
 ### Distributia standalone (build)
 
@@ -156,7 +157,7 @@ Sunt doua fisiere Docker Compose:
 
 | Fisier | Continut | Acces |
 |---|---|---|
-| `docker-compose.yaml` | aplicatia + Caddy (TLS automat) - pentru VPS | `https://<domeniu>` |
+| `docker-compose.yaml` | aplicatia + Caddy (TLS automat): VPS sau local | VPS: `https://<domeniu>`; local: `https://pfasimplu.localhost` |
 | `docker-compose-local.yaml` | aplicatia, **fara Caddy** - pentru uz local | `http://localhost:8990` |
 
 Pe VPS (cu Docker si Docker Compose instalate):
@@ -196,11 +197,32 @@ docker compose -f docker-compose.yaml up -d   # sau: make start
 - Optional: `PFASIMPLU_ALLOW_REGISTRATION=0` in `.env.prod` blocheaza crearea de
   conturi noi (pagina de inregistrare devine 404); utilizatorii existenti se pot
   autentifica in continuare. Util implicit: `1` (inregistrare deschisa).
-- Pentru test local fara domeniu/TLS: in Caddyfile inlocuieste domeniul cu `:80`
-  si in `.env.prod` pune `PFASIMPLU_ALLOWED_HOSTS=localhost` si
-  `PFASIMPLU_CSRF_TRUSTED_ORIGINS=http://localhost`.
+- Acelasi `docker-compose.yaml` ruleaza si local, fara `.env.prod`, pe
+  `https://pfasimplu.localhost` (vezi mai jos).
 
-Varianta locala (fara Caddy/TLS), mereu pornita:
+### Varianta locala cu Caddy (pfasimplu.localhost)
+
+```bash
+make start          # aplicatie + Caddy
+make trust-caddy    # o singura data: exporta CA-ul local Caddy
+```
+
+Browserul rezolva orice `*.localhost` la `127.0.0.1`, deci nu e nevoie de DNS
+sau de `/etc/hosts`. Caddy emite certificatul cu CA-ul lui local (fara DNS
+public), iar `make trust-caddy` scrie `caddy-root.crt` in radacina repo-ului.
+Instaleaza-l o singura data in trust store:
+
+- **Linux (Debian/Ubuntu)**: `sudo cp caddy-root.crt /usr/local/share/ca-certificates/caddy-local.crt && sudo update-ca-certificates`
+- **Linux (Fedora)**: `sudo cp caddy-root.crt /etc/pki/ca-trust/source/anchors/caddy-local.crt && sudo update-ca-trust`
+- **macOS**: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain caddy-root.crt`
+- **Windows**: `certutil -addstore -f Root caddy-root.crt` (ca administrator)
+
+Fara acest pas aplicatia merge, dar browserul afiseaza avertismentul de
+certificat (accepta-l o data). Daca ai deja un `.env.prod` local, adauga
+`pfasimplu.localhost` la `PFASIMPLU_ALLOWED_HOSTS`, altfel Django raspunde
+`400 DisallowedHost`.
+
+Varianta locala fara Caddy (HTTP), mereu pornita:
 
 ```bash
 cp .env.example .env        # daca nu exista deja; continut mock, nu secrete
@@ -517,9 +539,10 @@ make restart-local      # dupa editari de cod: reincarca sursa, fara rebuild
 make logs-local         # logurile aplicatiei
 make stop-local
 
-make pull               # varianta VPS: descarca imaginea ghcr.io (necesita .env.prod)
-make start              # pull + up -d (aplicatie + Caddy)
+make pull               # descarca imaginea ghcr.io (tag-ul din compose)
+make start              # pull + up -d: VPS (domeniu din .env.prod) sau local (https://pfasimplu.localhost)
 make restart            # pull + up -d --force-recreate
+make trust-caddy        # HTTPS local: exporta CA-ul local Caddy
 ```
 
 In varianta locala codul sursa e montat live in container (`./src` la `/app/src`),
@@ -528,14 +551,18 @@ auto-reload, asa ca containerul trebuie recreat. `make build-local` ramane
 necesar doar cand se schimba dependintele (`pyproject.toml`, `uv.lock`) sau
 `Dockerfile`-ul.
 
-Varianta de VPS (`docker-compose.yaml`) nu construieste nimic local: trage
+Varianta cu Caddy (`docker-compose.yaml`) nu construieste nimic local: trage
 imaginea publica din GitHub Container Registry cu tag-ul din `image:`. Imaginea
 e publicata de `.github/workflows/release.yml` la fiecare release, cu acelasi
 tag ca release-ul; pentru o versiune noua actualizezi tag-ul din compose.
+Acelasi fisier ruleaza si local, fara `.env.prod`, pe
+`https://pfasimplu.localhost` (vezi
+[Varianta locala cu Caddy](#varianta-locala-cu-caddy-pfasimplulocalhost)).
 
-Aplicatia ruleaza in container cu `PFASIMPLU_DEBUG=0`. Pe HTTP (localhost)
-cookie-urile `Secure` sunt dezactivate prin `PFASIMPLU_SECURE_COOKIES=0`,
-altfel browserul nu ar trimite sesiunea de login. In spatele Caddy/HTTPS se
+Aplicatia ruleaza in container cu `PFASIMPLU_DEBUG=0`. Varianta locala fara
+Caddy (`docker-compose-local.yaml`, HTTP) dezactiveaza cookie-urile `Secure`
+prin `PFASIMPLU_SECURE_COOKIES=0` in `.env`, altfel browserul nu ar trimite
+sesiunea de login. In spatele Caddy/HTTPS (inclusiv `pfasimplu.localhost`) se
 foloseste valoarea implicita (`1`).
 
 Loginul e obligatoriu: creaza un cont la `/conturi/inregistrare/` sau un
@@ -575,7 +602,7 @@ Variabile de mediu utile (`src/core/settings.py` si fisierele compose):
 | `PFASIMPLU_SECURE_COOKIES` | `0` = cookie-uri normale (HTTP local) | `1` cand `DEBUG=0` |
 | `PFASIMPLU_ALLOW_REGISTRATION` | `0` = blocheaza crearea de conturi | `1` |
 | `PFASIMPLU_SECRET_KEY`, `PFASIMPLU_ALLOWED_HOSTS`, `PFASIMPLU_CSRF_TRUSTED_ORIGINS` | necesare pe server (vezi `.env.prod.example`) | - |
-| `PFASIMPLU_DOMAIN` | domeniul folosit de Caddy | `pfa.exemplu.ro` |
+| `PFASIMPLU_DOMAIN` | domeniul folosit de Caddy (in `.env.prod`, pe VPS) | `pfasimplu.localhost` (local) |
 
 ### Structura codului
 
@@ -588,9 +615,9 @@ Radacina repo-ului contine configuratia proiectului, documentatia si fisierele D
 | `src/` | sursele aplicatiei: app-urile Django, `core/`, `templates/`, `static/`, `tests/` |
 | `appdata/` | datele locale: `db/stocare.db` (SQLite), `files/` (fisiere urcate/generate) si `logs/pfasimplu.log`; ignorate de git si montate in Docker |
 | `Dockerfile`, `docker-entrypoint.sh` | imaginea aplicatiei (migrari + collectstatic la pornire) |
-| `docker-compose.yaml` | varianta VPS: aplicatie + Caddy |
+| `docker-compose.yaml` | aplicatie + Caddy: VPS sau local (`https://pfasimplu.localhost`) |
 | `docker-compose-local.yaml` | varianta locala: aplicatie, fara Caddy |
-| `Caddyfile`, `.env.prod.example` | configurare TLS/domeniu pentru VPS |
+| `Caddyfile`, `.env.prod.example` | configurare TLS/domeniu (VPS; optional local) |
 | `.env.example` / `.env` | configurare locala (mock, ignorata de git) |
 | `readmepics/` | imagini folosite in acest README |
 
@@ -633,7 +660,9 @@ Dupa rulare, baza de date de test ramane in `src/tests/.runtime/` pentru inspect
 - **Login nu functioneaza pe HTTP local**: verifica `PFASIMPLU_SECURE_COOKIES=0` in `.env` (cookie-urile `Secure` nu sunt trimise de browser pe `http://localhost`).
 - **Datele nu se vad dupa rebuild**: sunt bind-mount-uite din `appdata/`; nu le stergi si nu le muta fara sa actualizezi compose-ul.
 - **Loguri / erori de zi cu zi**: verifica `appdata/logs/pfasimplu.log` (in Docker: `/data/logs/pfasimplu.log`); se roteste la 5 MB, cu 3 copii vechi. `docker compose logs` arata doar iesirea consolei.
-- **Eroare `env_file` lipseste**: copiaza `.env.example` in `.env` inainte de `docker compose`.
+- **Avertisment de certificat pe `https://pfasimplu.localhost`**: ruleaza `make trust-caddy` si instaleaza `caddy-root.crt` in trust store (vezi [Varianta locala cu Caddy](#varianta-locala-cu-caddy-pfasimplulocalhost)).
+- **`400 DisallowedHost` pe `pfasimplu.localhost`**: ai un `.env.prod` local cu `PFASIMPLU_ALLOWED_HOSTS` fara `pfasimplu.localhost`; adauga-l in lista sau sterge fisierul.
+- **Eroare `env_file` lipseste**: pentru `docker-compose-local.yaml` copiaza `.env.example` in `.env`; `docker-compose.yaml` nu cere `.env.prod` local (e necesar doar pe VPS).
 
 
 ## Observatii

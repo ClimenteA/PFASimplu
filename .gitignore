@@ -18,4 +18,5 @@ src/tests/.runtime/
 test-results/
 .env
 .env.prod
+caddy-root.crt
 dist-build

@@ -1,4 +1,4 @@
-.PHONY: dev dev-e2e dev-superuser test-e2e migrate-all purge-migration-dirs purge-db build-local start-local restart-local stop-local logs-local pull start restart stop logs format lint ruff check dist
+.PHONY: dev dev-e2e dev-superuser test-e2e migrate-all purge-migration-dirs purge-db build-local start-local restart-local stop-local logs-local pull start restart stop logs trust-caddy format lint ruff check dist
 
 # Sursele aplicatiei sunt in src/. Comenzile de mai jos ruleaza din radacina
 # repo-ului, deci folosim calea explicita catre src/manage.py si PYTHONPATH=src
@@ -50,11 +50,12 @@ stop-local:
 logs-local:
 	docker compose -f docker-compose-local.yaml logs -f --tail=100
 
-# Docker prod (aplicatie + Caddy, pe VPS; necesita .env.prod).
-# Imaginea vine gata construita din ghcr.io (vezi docker-compose.yaml), deci nu
-# se construieste nimic local: `pull` descarca imaginea cu tag-ul din compose,
-# iar `start`/`restart` recreeaza containele pe ea. Pentru o versiune noua,
-# schimbi tag-ul din `image:` in docker-compose.yaml, apoi `make start`.
+# Docker aplicatie + Caddy (docker-compose.yaml): pe VPS cu domeniul din
+# .env.prod, sau local pe https://pfasimplu.localhost (fara .env.prod).
+# Imaginea vine gata construita din ghcr.io, deci nu se construieste nimic
+# local: `pull` descarca imaginea cu tag-ul din compose, iar `start`/`restart`
+# recreeaza containele pe ea. Pentru o versiune noua, schimbi tag-ul din
+# `image:` in docker-compose.yaml, apoi `make start`.
 pull:
 	docker compose -f docker-compose.yaml pull
 
@@ -69,6 +70,14 @@ stop:
 
 logs:
 	docker compose -f docker-compose.yaml logs -f --tail=100
+
+# HTTPS local (https://pfasimplu.localhost): exporta certificatul radacina al
+# CA-ului local Caddy in caddy-root.crt. Ruleaza dupa primul `make start`,
+# apoi instaleaza-l in trust store-ul sistemului (vezi README).
+trust-caddy:
+	docker compose -f docker-compose.yaml exec -T external-caddy-proxy \
+		cat /data/caddy/pki/authorities/local/root.crt > caddy-root.crt
+	@echo "caddy-root.crt scris. Instaleaza-l in trust store (vezi README)."
 
 # Executabil standalone pentru OS-ul curent: wheel + PyCrucible (build-time
 # only, prin uvx). Rezultatul apare in dist/; vezi si scripts/smoke_dist.py.

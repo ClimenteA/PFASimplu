@@ -1,6 +1,9 @@
-# Schimba domeniul in .env.prod (PFASIMPLU_DOMAIN) - DNS-ul trebuie sa pointeze spre VPS.
-# Pentru test local fara domeniu: foloseste ":80" (fara TLS automat).
-{$PFASIMPLU_DOMAIN:pfa.exemplu.ro} {
+# Domeniul aplicatiei vine din PFASIMPLU_DOMAIN (in .env.prod, pe VPS; DNS-ul
+# trebuie sa pointeze spre server). Local, fara .env.prod, se foloseste
+# pfasimplu.localhost: browserul rezolva orice *.localhost la 127.0.0.1, iar
+# Caddy emite certificatul cu CA-ul lui local (fara DNS public). Prima data
+# ruleaza `make trust-caddy` ca browserul sa nu mai arate avertismentul.
+{$PFASIMPLU_DOMAIN:pfasimplu.localhost} {
 	# Static files direct din Caddy (optional - whitenoise le serveste si el).
 	handle_path /static/* {
 		root * /webapp/staticfiles
