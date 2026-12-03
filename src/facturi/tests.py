@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
@@ -13,6 +14,7 @@ from facturi.generare import construieste_context
 from facturi.models import (
     NOTA_TAXARE_INVERSA_VIES,
     FacturaModel,
+    LinieFactura,
     creeaza_factura_pdf,
     nota_taxare_inversa_vies,
 )
@@ -344,6 +346,79 @@ class FacturaEroareValidareTest(TestCase):
         # Alpine isi initializeaza starea din valorile randate de Django.
         self.assertIn("numeClient: 'CLIENT DE TEST'", html)
         self.assertIn("moreFields: true", html)
+
+
+class FacturaGenerareEsuataTest(TestCase):
+    """Daca PDF-ul/XML-ul nu se pot genera, factura nu ramane in baza."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="generare-esuata@test.ro", password="parola"
+        )
+        self.client.force_login(self.user)
+        SetariModel.objects.create(
+            user=self.user,
+            nume="TEST PFA",
+            localitate="RO-IS, jud. Iasi, Iasi",
+            adresa="Strada Test nr. 1",
+            nr_reg_com="F1",
+            cif="1234567",
+            email="test@test.ro",
+            caen_principal="6201",
+            cod_tva_intracomunitar="52937756",
+        )
+
+    def date_factura(self):
+        return {
+            "serie": "GEN",
+            "numar": 1,
+            "nume": "CLIENT DE TEST",
+            "cif": "12345678",
+            "adresa": "STRADA TESTULUI 1",
+            "localitate": "RO-IS, jud. Iasi, Iasi",
+            "data_emitere": "2026-10-02",
+            "data_scadenta": "2026-11-01",
+            "tip_factura": "factura-romana",
+            "tip_tranzactie": "BANCAR",
+            "valuta": "RON",
+            "nota": "",
+            "produse_sau_servicii": json.dumps(
+                [
+                    {
+                        "nume_produs_sau_serviciu": "Consultanta",
+                        "cod_unitate": "HUR",
+                        "numar_unitati": "1.00",
+                        "pret_pe_unitate": "100.00",
+                    }
+                ]
+            ),
+        }
+
+    def test_factura_nu_ramane_fara_fisiere(self):
+        with patch(
+            "facturi.views.genereaza_documente",
+            side_effect=RuntimeError("PDF esuat"),
+        ):
+            response = self.client.post("/facturi/", self.date_factura())
+
+        self.assertRedirects(response, "/facturi/")
+        self.assertFalse(FacturaModel.objects.exists())
+        self.assertFalse(LinieFactura.objects.exists())
+
+    def test_lista_facturilor_fara_fisiere_nu_crapa(self):
+        FacturaModel.objects.create(
+            user=self.user,
+            serie="FARA",
+            numar=1,
+            nume="CLIENT FARA FISIERE",
+            cif="12345678",
+            adresa="STRADA TESTULUI 1",
+        )
+
+        response = self.client.get("/facturi/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "CLIENT FARA FISIERE")
 
 
 class FacturiCodTvaTest(TestCase):

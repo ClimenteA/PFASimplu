@@ -2,6 +2,7 @@ import json
 import logging
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import OuterRef, Subquery
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -123,10 +124,22 @@ class FacturiView(View):
                 },
             )
 
-        factura = form.save()
+        factura = None
         try:
-            genereaza_documente(factura)
+            # Factura se salveaza in aceeasi tranzactie cu documentele: daca
+            # generarea PDF/XML esueaza, nu ramane o inregistrare fara fisiere.
+            with transaction.atomic():
+                factura = form.save()
+                genereaza_documente(factura)
         except Exception as err:
+            logger.exception("Generarea documentelor pentru factura a esuat")
+            if factura:
+                for fisier in (
+                    factura.fisier_efactura_xml,
+                    factura.fisier_factura_pdf,
+                ):
+                    if fisier:
+                        fisier.delete(save=False)
             messages.add_message(
                 request, messages.ERROR, str(err), extra_tags="🟥 Eroare!"
             )

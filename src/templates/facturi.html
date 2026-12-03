@@ -368,12 +368,18 @@
                         <i class="px-1 pico-color-slate-700 bi bi-file-earmark-arrow-down"></i>
                     </td>
                     {% endif %}
+                    {% if item.fisier_factura_pdf %}
                     <td x-data="{ downloaded: false }">
                         <a @click="downloaded = true" :class="downloaded ? 'px-1 pico-color-purple-500': 'px-1'"
                             href="{{ item.fisier_factura_pdf.url }}" download>
                             <i class="bi bi-file-earmark-arrow-down"></i>
                         </a>
                     </td>
+                    {% else %}
+                    <td>
+                        <i class="px-1 pico-color-slate-700 bi bi-file-earmark-arrow-down"></i>
+                    </td>
+                    {% endif %}
                     <td>{{ item.cif }}</td>
                     <td>{{ item.nume }}</td>
                     <td>{{ item.total_de_plata|suma2 }}</td>
